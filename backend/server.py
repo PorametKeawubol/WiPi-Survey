@@ -31,7 +31,7 @@ SCAN_IFACE_ENV = os.environ.get("SURVEY_SCAN_IFACE", "")
 MON_IFACE_ENV = os.environ.get("SURVEY_MON_IFACE", "")
 SCAN_INTERVAL_SEC = float(os.environ.get("SURVEY_INTERVAL", "0.5"))
 DATA_DIR = Path(os.environ.get("SURVEY_DATA_DIR", "/var/lib/wifi-survey/sessions"))
-STATIC_DIR = Path(__file__).resolve().parent
+STATIC_DIR = Path(__file__).resolve().parents[1]
 IW_BIN = "/usr/sbin/iw" if os.path.exists("/usr/sbin/iw") else "iw"
 
 RADIOTAP_FIELDS = [
@@ -1210,7 +1210,7 @@ class SurveyHandler(BaseHTTPRequestHandler):
         qs = parse_qs(parsed.query)
 
         if path == "/" or path == "/index.html":
-            dash = STATIC_DIR / "dashboard.html"
+            dash = STATIC_DIR / "frontend" / "dashboard.html"
             if dash.exists():
                 body = dash.read_bytes()
                 self.send_response(200); self._send_cors()

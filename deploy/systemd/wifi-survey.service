@@ -4,7 +4,7 @@ After=network.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 /opt/wifi-survey/server.py
+ExecStart=/usr/bin/python3 /opt/wifi-survey/backend/server.py
 Restart=always
 RestartSec=2
 Environment=SURVEY_PORT=8090
