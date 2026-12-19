@@ -1,0 +1,14 @@
+[Unit]
+Description=WiPi Survey Server
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/wifi-survey/server.py
+Restart=always
+RestartSec=2
+Environment=SURVEY_PORT=8090
+Environment=SURVEY_INTERVAL=0.5
+
+[Install]
+WantedBy=multi-user.target
