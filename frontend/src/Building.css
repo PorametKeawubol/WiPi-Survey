@@ -1,0 +1,38 @@
+.building { min-width: 0; overflow-wrap: anywhere; }
+.building-layout { display: grid; grid-template-columns: minmax(0, 1fr) 267px; align-items: start; gap: 16px; }
+.building-stack { background: #edf3f7; border: 1px solid var(--line); border-radius: 10px; overflow: auto; max-height: 78vh; cursor: grab; touch-action: pan-y; isolation: isolate; user-select: none; }
+.building-stack:active { cursor: grabbing; }
+.building-level { position: relative; }
+.building-overlay { display: grid; isolation: isolate; overflow: hidden; background: #edf3f7; border: 1px solid var(--line); border-radius: 8px; user-select: none; }
+.building-overlay[data-editable=true] { touch-action: none; cursor: move; }
+.building-overlay .building-level { grid-area: 1 / 1; min-width: 0; }
+.building-overlay .building-level:first-child canvas { filter: grayscale(1); }
+.building-overlay .building-level:last-child { opacity: .72; mix-blend-mode: multiply; }
+.building-overlay .building-level:last-child canvas { filter: sepia(1) hue-rotate(165deg) saturate(4); }
+.building-overlay .building-level:last-child .building-label { left: auto; right: 1.5%; }
+.building-transform { align-items: end; }
+.building .building-transform input { width: 7rem; }
+.building-level canvas { width: 100%; height: auto; display: block; }
+.building-label { position: absolute; left: 1.5%; top: 14%; display: grid; max-width: 23%; background: #ffffffeb; border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; font-size: 13px; }
+.building-label span, .building-label strong { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.building-label small { color: var(--muted); }
+.building-key { font-size: .9rem; }
+.building-key i { width: min(160px, 25vw); height: 9px; border-radius: 4px; }
+.building .field input { min-width: 0; width: min(162px, 100%); }
+.building input[type=range] { padding: 0; accent-color: var(--accent); }
+.building-list { max-height: 78vh; overflow: auto; padding: 0 4px; }
+.building-row { border-top: 1px solid var(--line); padding-top: 8px; min-width: 0; }
+.building-row button { padding: 7px; }
+.building-row label { font-weight: 600; }
+.building-row select { width: 100%; min-width: 0; margin: 6px 0; }
+.building-row summary { padding: 6px 0; cursor: pointer; color: var(--muted); font-size: .9rem; }
+.building-row .field input { width: 6.5rem; }
+@media(max-width: 940px) {
+  .building-layout { grid-template-columns: minmax(0, 1fr); }
+  .building-list { max-height: none; }
+  .building .row, .building .field { min-width: 0; }
+}
+@media(max-width: 560px) {
+  .building-label { padding: 2px 4px; top: 5%; max-width: 28%; font-size: 12px; }
+  .building-label span { display: none; }
+}

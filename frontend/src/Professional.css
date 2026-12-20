@@ -1,0 +1,39 @@
+.pro { overflow-wrap: anywhere; }
+.pro-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(370px, 31%); align-items: start; gap: var(--space); }
+.pro-layout aside, .pro-editor { gap: 10px; }
+.pro-view { border: 1px solid var(--line); max-height: 69vh; overscroll-behavior: contain; }
+.pro-floor { position: relative; background: linear-gradient(#cddbe680 1px, transparent 1px), linear-gradient(90deg, #cddbe680 1px, transparent 1px), #f8fbfd; background-size: 32px 32px; user-select: none; }
+.pro-floor :is(img, canvas, svg) { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pro-floor canvas { opacity: .65; image-rendering: pixelated; }
+.pro-floor img { pointer-events: none; }
+.pro-zone { cursor: pointer; }
+.pro-draw { cursor: crosshair; }
+.pro-corner { cursor: grab; touch-action: none; }
+.pro-corner:active { cursor: grabbing; }
+.pro-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: end; gap: 7px 12px; }
+.pro-editor .field { font-size: .9rem; }
+.pro-coordinates { align-items: end; }
+.pro-coordinates .field { flex: 1 1 76px; }
+.pro-scroll { max-height: 425px; }
+.pro-scroll th { position: sticky; top: 0; z-index: 1; }
+.pro-scroll code, .pro-scroll td button, .pro-legend span { white-space: nowrap; }
+.pro .scroll select { min-width: 140px; }
+.pro .pro-current { background: var(--tint); }
+.pro-results { display: grid; gap: 6px; font-size: .92rem; }
+.pro-results :is(th,td) { padding: 5px; }
+.pro-results :is(th,td):not(:first-child) { text-align: right; }
+.pro-legend { gap: 6px 14px; max-height: 106px; overflow: auto; font-size: .91rem; }
+.pro-legend i, .pro-scroll code i { display: inline-block; vertical-align: middle; width: 12px; height: 12px; margin-right: 6px; border-radius: 2px; }
+@media (min-width: 1161px) {
+  .pro-plan { position: sticky; top: 10px; }
+}
+@media (max-width: 1160px) {
+  .pro-layout { grid-template-columns: minmax(0,1fr); }
+  .pro-fields { grid-template-columns: repeat(auto-fit,minmax(min(175px,100%),1fr)); }
+}
+@media (max-width: 660px) {
+  .pro-view { max-height: 55vh; }
+  .pro-fields { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .pro-plan .toolbar { gap: 4px; }
+  .pro table { font-size: .9rem; }
+}

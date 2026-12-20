@@ -1,0 +1,351 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		16A17B7C2450AA469CA3FF0D /* WLSurveyApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 219C709028832304F3CEA0B7 /* WLSurveyApp.swift */; };
+		2E595834A266F4C1A2822426 /* SavedMapsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 324DF9199251F62ED7F36806 /* SavedMapsSheet.swift */; };
+		32FBE457E5DBE9FC3B03FEEE /* ChannelSpectrumView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A2AF43B6E18D868585ADB6C /* ChannelSpectrumView.swift */; };
+		3D80D343090CA826D84001F1 /* FloorplanCalibrationSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E4E4C38C245EC2563456973 /* FloorplanCalibrationSheet.swift */; };
+		4715D43AFD48BE9C4B8DB83A /* CiscoHeatmapRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A63145F56D6AA53F6783D587 /* CiscoHeatmapRenderer.swift */; };
+		4BAA855274F4F0612541A664 /* CiscoFloorplanView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AE2CABAD6F3C0716A9BE7D1 /* CiscoFloorplanView.swift */; };
+		5361FB4154135CE5ACD4DC9E /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 962FFB9A8C093B34F8A3647F /* ContentView.swift */; };
+		624F62538AADD4030BB99094 /* InspectorDrawerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C948BFDC4AC37FC1D18C036A /* InspectorDrawerView.swift */; };
+		6B326EB933A69F7E1D5647B3 /* SurveyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0375A5F14A5713D2A2398526 /* SurveyStore.swift */; };
+		74B37E06A2C84B7DFE6FFBCB /* WlanPiClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF0E6847B70FC8ABB2D1E6FC /* WlanPiClient.swift */; };
+		97C4689E80F146848766623F /* FieldPinSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B8C1FF728B9BAF73CE3BFB1 /* FieldPinSheets.swift */; };
+		9B1B6343235A302B19D2B86A /* DemoSurveyFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A4A0B95C26A3253F7EA033D /* DemoSurveyFactory.swift */; };
+		9CE0E8C7BB2914D71B0C2C07 /* RoomPlanCaptureContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C31C22BB9EFE8E547839AE4E /* RoomPlanCaptureContainer.swift */; };
+		A053A7D2E20D02901662B3BE /* CiscoColors.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C40F64D4CF48BDEECA1BDD2 /* CiscoColors.swift */; };
+		A058A7C1591822709A249A71 /* RoomPlan3DSceneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 776F236A1B9AF23C23DCCC14 /* RoomPlan3DSceneView.swift */; };
+		A58C998B259D81D547BB1572 /* APInspectorSheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 01429FC0C6B7F7B0048559C5 /* APInspectorSheets.swift */; };
+		D09552722C2543CDEDC71057 /* SurveyPointInspectorSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7518397DF30F3C085CDA3530 /* SurveyPointInspectorSheet.swift */; };
+		D16A7F4B466C71B960E567D8 /* SurveyReportExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB8EAE83FE049C30CC2C6A07 /* SurveyReportExporter.swift */; };
+		D9637D33B60E5134E5A03666 /* SurveyModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74D3B63C94B5A0AB6BAF2804 /* SurveyModels.swift */; };
+		FD83F8982FC0B5EA05E5F3F5 /* SettingsSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B269E084D66DF138F86FF6FC /* SettingsSheet.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		01429FC0C6B7F7B0048559C5 /* APInspectorSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APInspectorSheets.swift; sourceTree = "<group>"; };
+		0375A5F14A5713D2A2398526 /* SurveyStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SurveyStore.swift; sourceTree = "<group>"; };
+		090AB587A00579F67277813C /* WL-Survey.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "WL-Survey.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		0A4A0B95C26A3253F7EA033D /* DemoSurveyFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoSurveyFactory.swift; sourceTree = "<group>"; };
+		0B8C1FF728B9BAF73CE3BFB1 /* FieldPinSheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FieldPinSheets.swift; sourceTree = "<group>"; };
+		219C709028832304F3CEA0B7 /* WLSurveyApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WLSurveyApp.swift; sourceTree = "<group>"; };
+		324DF9199251F62ED7F36806 /* SavedMapsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SavedMapsSheet.swift; sourceTree = "<group>"; };
+		4A2AF43B6E18D868585ADB6C /* ChannelSpectrumView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChannelSpectrumView.swift; sourceTree = "<group>"; };
+		5C40F64D4CF48BDEECA1BDD2 /* CiscoColors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CiscoColors.swift; sourceTree = "<group>"; };
+		74D3B63C94B5A0AB6BAF2804 /* SurveyModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SurveyModels.swift; sourceTree = "<group>"; };
+		7518397DF30F3C085CDA3530 /* SurveyPointInspectorSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SurveyPointInspectorSheet.swift; sourceTree = "<group>"; };
+		776F236A1B9AF23C23DCCC14 /* RoomPlan3DSceneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomPlan3DSceneView.swift; sourceTree = "<group>"; };
+		8E4E4C38C245EC2563456973 /* FloorplanCalibrationSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloorplanCalibrationSheet.swift; sourceTree = "<group>"; };
+		962FFB9A8C093B34F8A3647F /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		9AE2CABAD6F3C0716A9BE7D1 /* CiscoFloorplanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CiscoFloorplanView.swift; sourceTree = "<group>"; };
+		A63145F56D6AA53F6783D587 /* CiscoHeatmapRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CiscoHeatmapRenderer.swift; sourceTree = "<group>"; };
+		AF0E6847B70FC8ABB2D1E6FC /* WlanPiClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WlanPiClient.swift; sourceTree = "<group>"; };
+		B269E084D66DF138F86FF6FC /* SettingsSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSheet.swift; sourceTree = "<group>"; };
+		C31C22BB9EFE8E547839AE4E /* RoomPlanCaptureContainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomPlanCaptureContainer.swift; sourceTree = "<group>"; };
+		C948BFDC4AC37FC1D18C036A /* InspectorDrawerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspectorDrawerView.swift; sourceTree = "<group>"; };
+		CB8EAE83FE049C30CC2C6A07 /* SurveyReportExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SurveyReportExporter.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		3D9C586DDC035D72131523A6 /* Networking */ = {
+			isa = PBXGroup;
+			children = (
+				0A4A0B95C26A3253F7EA033D /* DemoSurveyFactory.swift */,
+				AF0E6847B70FC8ABB2D1E6FC /* WlanPiClient.swift */,
+			);
+			path = Networking;
+			sourceTree = "<group>";
+		};
+		51720E597737A0AF4CBEE9C3 /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				9AE2CABAD6F3C0716A9BE7D1 /* CiscoFloorplanView.swift */,
+				962FFB9A8C093B34F8A3647F /* ContentView.swift */,
+				C948BFDC4AC37FC1D18C036A /* InspectorDrawerView.swift */,
+				776F236A1B9AF23C23DCCC14 /* RoomPlan3DSceneView.swift */,
+				CD6379F0991D1BCB9DF4E5AD /* Sheets */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		5AF8FEB28611F1F5F059A4C2 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				8AC51C4DD290FE41E0436058 /* App */,
+				A3DA0E46778FA7E9F7EA42EE /* Export */,
+				E6AE17731955D1CE346A619D /* Models */,
+				3D9C586DDC035D72131523A6 /* Networking */,
+				B654ACCF0DD126582BC7C25F /* Rendering */,
+				760C456EF482F82ABF860029 /* RoomPlan */,
+				F125430C34D3B25B56EB8498 /* Store */,
+				51720E597737A0AF4CBEE9C3 /* Views */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		760C456EF482F82ABF860029 /* RoomPlan */ = {
+			isa = PBXGroup;
+			children = (
+				C31C22BB9EFE8E547839AE4E /* RoomPlanCaptureContainer.swift */,
+			);
+			path = RoomPlan;
+			sourceTree = "<group>";
+		};
+		8AC51C4DD290FE41E0436058 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				219C709028832304F3CEA0B7 /* WLSurveyApp.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		A3DA0E46778FA7E9F7EA42EE /* Export */ = {
+			isa = PBXGroup;
+			children = (
+				CB8EAE83FE049C30CC2C6A07 /* SurveyReportExporter.swift */,
+			);
+			path = Export;
+			sourceTree = "<group>";
+		};
+		A5F491E541C4AB046F0D86F0 = {
+			isa = PBXGroup;
+			children = (
+				5AF8FEB28611F1F5F059A4C2 /* Sources */,
+				E0036A3CD384392CA2D25EDA /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		B654ACCF0DD126582BC7C25F /* Rendering */ = {
+			isa = PBXGroup;
+			children = (
+				5C40F64D4CF48BDEECA1BDD2 /* CiscoColors.swift */,
+				A63145F56D6AA53F6783D587 /* CiscoHeatmapRenderer.swift */,
+			);
+			path = Rendering;
+			sourceTree = "<group>";
+		};
+		CD6379F0991D1BCB9DF4E5AD /* Sheets */ = {
+			isa = PBXGroup;
+			children = (
+				01429FC0C6B7F7B0048559C5 /* APInspectorSheets.swift */,
+				4A2AF43B6E18D868585ADB6C /* ChannelSpectrumView.swift */,
+				0B8C1FF728B9BAF73CE3BFB1 /* FieldPinSheets.swift */,
+				8E4E4C38C245EC2563456973 /* FloorplanCalibrationSheet.swift */,
+				324DF9199251F62ED7F36806 /* SavedMapsSheet.swift */,
+				B269E084D66DF138F86FF6FC /* SettingsSheet.swift */,
+				7518397DF30F3C085CDA3530 /* SurveyPointInspectorSheet.swift */,
+			);
+			path = Sheets;
+			sourceTree = "<group>";
+		};
+		E0036A3CD384392CA2D25EDA /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				090AB587A00579F67277813C /* WL-Survey.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		E6AE17731955D1CE346A619D /* Models */ = {
+			isa = PBXGroup;
+			children = (
+				74D3B63C94B5A0AB6BAF2804 /* SurveyModels.swift */,
+			);
+			path = Models;
+			sourceTree = "<group>";
+		};
+		F125430C34D3B25B56EB8498 /* Store */ = {
+			isa = PBXGroup;
+			children = (
+				0375A5F14A5713D2A2398526 /* SurveyStore.swift */,
+			);
+			path = Store;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		4889019A8463551441AF9DA4 /* WL-Survey */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BA0EBE66D8AAF51D1BA62BE1 /* Build configuration list for PBXNativeTarget "WL-Survey" */;
+			buildPhases = (
+				92728EA5ACAACD8CFA4B9AAC /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "WL-Survey";
+			packageProductDependencies = (
+			);
+			productName = "WL-Survey";
+			productReference = 090AB587A00579F67277813C /* WL-Survey.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		DFE85B3B771C393C81811726 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+				};
+			};
+			buildConfigurationList = 75C88E629325A101554DE783 /* Build configuration list for PBXProject "WL-Survey" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = A5F491E541C4AB046F0D86F0;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = E0036A3CD384392CA2D25EDA /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				4889019A8463551441AF9DA4 /* WL-Survey */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		92728EA5ACAACD8CFA4B9AAC /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A58C998B259D81D547BB1572 /* APInspectorSheets.swift in Sources */,
+				32FBE457E5DBE9FC3B03FEEE /* ChannelSpectrumView.swift in Sources */,
+				A053A7D2E20D02901662B3BE /* CiscoColors.swift in Sources */,
+				4BAA855274F4F0612541A664 /* CiscoFloorplanView.swift in Sources */,
+				4715D43AFD48BE9C4B8DB83A /* CiscoHeatmapRenderer.swift in Sources */,
+				5361FB4154135CE5ACD4DC9E /* ContentView.swift in Sources */,
+				9B1B6343235A302B19D2B86A /* DemoSurveyFactory.swift in Sources */,
+				97C4689E80F146848766623F /* FieldPinSheets.swift in Sources */,
+				3D80D343090CA826D84001F1 /* FloorplanCalibrationSheet.swift in Sources */,
+				624F62538AADD4030BB99094 /* InspectorDrawerView.swift in Sources */,
+				A058A7C1591822709A249A71 /* RoomPlan3DSceneView.swift in Sources */,
+				9CE0E8C7BB2914D71B0C2C07 /* RoomPlanCaptureContainer.swift in Sources */,
+				2E595834A266F4C1A2822426 /* SavedMapsSheet.swift in Sources */,
+				FD83F8982FC0B5EA05E5F3F5 /* SettingsSheet.swift in Sources */,
+				D9637D33B60E5134E5A03666 /* SurveyModels.swift in Sources */,
+				D09552722C2543CDEDC71057 /* SurveyPointInspectorSheet.swift in Sources */,
+				D16A7F4B466C71B960E567D8 /* SurveyReportExporter.swift in Sources */,
+				6B326EB933A69F7E1D5647B3 /* SurveyStore.swift in Sources */,
+				16A17B7C2450AA469CA3FF0D /* WLSurveyApp.swift in Sources */,
+				74B37E06A2C84B7DFE6FFBCB /* WlanPiClient.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		1FB4FEA704B70A9170CD3A96 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 9;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		8DBD566C81458BF59F2949ED /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "com.porametkeawubol.WL-Survey";
+			};
+			name = Release;
+		};
+		CE2F5CC16C4C9BB457C00905 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "com.porametkeawubol.WL-Survey";
+			};
+			name = Debug;
+		};
+		DC4F71D274F42098D7F41864 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 9;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		75C88E629325A101554DE783 /* Build configuration list for PBXProject "WL-Survey" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1FB4FEA704B70A9170CD3A96 /* Debug */,
+				DC4F71D274F42098D7F41864 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		BA0EBE66D8AAF51D1BA62BE1 /* Build configuration list for PBXNativeTarget "WL-Survey" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CE2F5CC16C4C9BB457C00905 /* Debug */,
+				8DBD566C81458BF59F2949ED /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = DFE85B3B771C393C81811726 /* Project object */;
+}

@@ -2,18 +2,17 @@
 """
 WiPi Survey Server (2D / 3D + AP Deep Inspector + Client Vendor Tracker)
 Zero-dependency Python 3 server providing:
-  - Radio 1 (wlan0): Continuous dual-band (2.4 / 5 / 6 GHz) `iw scan -u` + Deep Beacon IE Inspector:
+  - Radio 1 (unmanaged wlan0): Band-selectable `iw scan -u` + Deep Beacon IE Inspector:
       Vendor (OUI + sibling BSSID match), Model (WPS/Cisco IE), Streams (NxN), Max PHY Mbps,
       802.11k / 802.11v / 802.11r, PMF (802.11w), BSS Color, Basic Rates, DTIM, Beacon Interval,
       Country, Physical AP Multi-SSID Grouping, CCI/ACI Audit Warnings, QBSS Load & Station Count
   - Radio 2 (Monitor-capable USB radio, auto-hotplug detected): True Monitor Mode raw Radiotap + 802.11
       sniffer -> Per-Channel & Per-BSSID Retry %, Frame Rates, AND Live Client Table (MAC, Vendor OUI,
       Randomized MAC detection, Data vs Probe classification, RSSI, Associated AP)
-  - REST API (/api/health, /api/scan, /api/monitor, /api/surveys) + SSE (/api/stream)
+  - Used by the authenticated web service in backend.app.
 """
 
 import collections
-import json
 import os
 import re
 import socket
@@ -22,16 +21,13 @@ import subprocess
 import threading
 import time
 from datetime import datetime, timezone
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
 
-PORT = int(os.environ.get("SURVEY_PORT", "8090"))
+from . import calibration
+
 SCAN_IFACE_ENV = os.environ.get("SURVEY_SCAN_IFACE", "")
 MON_IFACE_ENV = os.environ.get("SURVEY_MON_IFACE", "")
 SCAN_INTERVAL_SEC = float(os.environ.get("SURVEY_INTERVAL", "0.5"))
-DATA_DIR = Path(os.environ.get("SURVEY_DATA_DIR", "/var/lib/wifi-survey/sessions"))
-STATIC_DIR = Path(__file__).resolve().parents[1]
 IW_BIN = "/usr/sbin/iw" if os.path.exists("/usr/sbin/iw") else "iw"
 
 RADIOTAP_FIELDS = [
@@ -305,7 +301,7 @@ def parse_cisco_aironet_name(hex_str: str) -> str | None:
     return None
 
 
-def parse_iw_scan(output: str) -> list[dict]:
+def parse_iw_scan(output: str, frequencies: set[int] | None = None) -> list[dict]:
     aps: list[dict] = []
     cur: dict | None = None
     section = ""
@@ -332,6 +328,10 @@ def parse_iw_scan(output: str) -> list[dict]:
         if not cur:
             return
         freq = cur.get("freq_mhz", 0)
+        # The kernel BSS cache can include other bands even for a restricted scan.
+        if frequencies is not None and (freq not in frequencies or cur["rssi_dbm"] is None):
+            cur = None
+            return
         band, derived_ch = freq_to_channel(freq)
         cur["band"] = band
         if not cur.get("channel") and derived_ch:
@@ -388,6 +388,9 @@ def parse_iw_scan(output: str) -> list[dict]:
         cur["legacy_rates_enabled"] = any(r in (1.0, 2.0, 5.5, 11.0) for r in br)
         cur["max_phy_mbps"] = calc_max_phy_mbps(gen, width, max_nss if max_nss > 0 else 1)
 
+        prefix = cur["bssid"].replace(":", "")[:6].upper()
+        registered = OUI_DB.get(prefix) if not int(prefix[:2], 16) & 3 else None
+        cur["oui_vendor"] = shorten_vendor(registered) if registered else None
         strict_v = shorten_vendor(wps_mfr) if wps_mfr else lookup_vendor_strict(cur["bssid"])
         cur["vendor"] = strict_v or "Unknown"
         cur["streams"] = f"{max_nss}x{max_nss}" if max_nss > 0 else ""
@@ -410,7 +413,7 @@ def parse_iw_scan(output: str) -> list[dict]:
             cur = {
                 "bssid": m_bss.group(1).lower(),
                 "ssid": "",
-                "rssi_dbm": -100.0,
+                "rssi_dbm": None,
                 "freq_mhz": 0,
                 "band": "Unknown",
                 "channel": 0,
@@ -454,8 +457,9 @@ def parse_iw_scan(output: str) -> list[dict]:
                 except ValueError: pass
                 section = ""
             elif line.startswith("signal:"):
-                try: cur["rssi_dbm"] = round(float(line.split(":", 1)[1].split()[0]), 1)
-                except ValueError: pass
+                signal = re.match(r"signal:\s*(-?\d{1,3}(?:\.\d+)?)\s+dBm", line)
+                if signal and -120 <= float(signal[1]) <= 0:
+                    cur["rssi_dbm"] = round(float(signal[1]), 1)
                 section = ""
             elif line.startswith("SSID:"):
                 cur["ssid"] = unescape_iw_ssid(line.split(":", 1)[1].strip())
@@ -646,16 +650,18 @@ def parse_iw_scan(output: str) -> list[dict]:
             warns.append(f"Weak/Legacy security ({ap['security']})")
         ap["health_warnings"] = warns
 
-    aps.sort(key=lambda a: a["rssi_dbm"], reverse=True)
+    aps.sort(key=lambda a: a["rssi_dbm"] if a["rssi_dbm"] is not None else -121, reverse=True)
     return aps
 
 
 def inspect_wifi_radios() -> list[dict]:
     radios = []
     try:
-        dev_out = subprocess.run([IW_BIN, "dev"], capture_output=True, text=True, timeout=5).stdout
-        list_out = subprocess.run([IW_BIN, "list"], capture_output=True, text=True, timeout=5).stdout
-    except Exception:
+        dev_out = subprocess.run([IW_BIN, "dev"], capture_output=True, text=True, timeout=1, check=True).stdout
+        if not dev_out.strip():
+            return radios
+        list_out = subprocess.run([IW_BIN, "list"], capture_output=True, text=True, timeout=1, check=True).stdout
+    except (OSError, subprocess.SubprocessError):
         return radios
 
     phy_caps: dict[str, dict] = {}
@@ -665,41 +671,112 @@ def inspect_wifi_radios() -> list[dict]:
         m_phy = re.match(r"^Wiphy\s+(phy\d+)", line)
         if m_phy:
             cur_phy = m_phy.group(1)
-            phy_caps[cur_phy] = {"monitor": False, "bands": set(), "channels": []}
+            phy_caps[cur_phy] = {"monitor": False, "frequencies": set(), "radio_id": calibration.radio_id(cur_phy)}
             in_modes = False
             continue
         if not cur_phy:
             continue
         if "Supported interface modes:" in line:
-            in_modes = True; continue
+            in_modes = True
+            continue
         if in_modes:
-            if line.startswith("\t\t * "):
-                if "monitor" in line: phy_caps[cur_phy]["monitor"] = True
-            elif not line.startswith("\t\t"):
+            if line.strip() == "* monitor":
+                phy_caps[cur_phy]["monitor"] = True
+            elif not line.lstrip().startswith("*"):
                 in_modes = False
-        m_freq = re.search(r"\*\s+(\d+(?:\.\d+)?)\s+MHz\s+\[(\d+)\]", line)
-        if m_freq and "(disabled)" not in line:
-            f = int(float(m_freq.group(1)))
-            ch = int(m_freq.group(2))
-            band, _ = freq_to_channel(f)
-            if band != "Unknown":
-                phy_caps[cur_phy]["bands"].add(band)
-                phy_caps[cur_phy]["channels"].append(ch)
+        m_freq = re.search(r"\*\s+(\d+)(?:\.0+)?\s+MHz\s+\[\d+\]", line)
+        if m_freq and "disabled" not in line:
+            freq = int(m_freq.group(1))
+            if freq_to_channel(freq)[0] != "Unknown":
+                phy_caps[cur_phy]["frequencies"].add(freq)
 
     cur_phy = None
+    iface = None
     for line in dev_out.splitlines():
         m_p = re.match(r"^phy#(\d+)", line)
         if m_p:
-            cur_phy = f"phy{m_p.group(1)}"; continue
-        m_i = re.match(r"^\s+Interface\s+(\S+)", line)
-        if m_i and cur_phy:
-            iface = m_i.group(1)
-            caps = phy_caps.get(cur_phy, {"monitor": False, "bands": set(), "channels": []})
+            cur_phy = f"phy{m_p.group(1)}"
+            iface = None
+        elif line.strip().startswith("Interface "):
+            iface = line.split()[1]
+        elif iface and cur_phy in phy_caps and line.strip().startswith("type "):
+            caps = phy_caps[cur_phy]
+            freqs = sorted(caps["frequencies"])
+            channels = [freq_to_channel(f) for f in freqs]
             radios.append({
-                "iface": iface, "phy": cur_phy, "monitor": caps["monitor"],
-                "bands": sorted(caps["bands"]), "channels": sorted(set(caps["channels"])),
+                "iface": iface, "phy": cur_phy, "type": line.split()[1],
+                "radio_id": caps["radio_id"],
+                "monitor": caps["monitor"], "frequencies": freqs,
+                "bands": sorted({band for band, _ in channels}),
+                "channels": sorted({ch for _, ch in channels}),
             })
+            iface = None
     return radios
+
+
+def _unmanaged(iface: str) -> bool:
+    # NM_DEVICE_STATE_UNMANAGED is 10, regardless of the system locale.
+    try:
+        result = subprocess.run(
+            ["nmcli", "-g", "GENERAL.STATE", "device", "show", iface],
+            capture_output=True, text=True, timeout=1, check=True,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.stdout.split()[:1] == ["10"]
+
+
+def _monitor_device(radios: list[dict]) -> dict | None:
+    # wlan1 and wlanpi1 can be two interfaces on one PHY. Never repurpose
+    # the station interface or hop a monitor on the onboard Wi-Fi PHY.
+    protected = {r["phy"] for r in radios if r["iface"] in ("wlan0", SCAN_IFACE_ENV)}
+    return next((r for r in radios if r["type"] == "monitor" and r["phy"] not in protected
+                 and (not MON_IFACE_ENV or r["iface"] == MON_IFACE_ENV)
+                 and r["frequencies"]), None)
+
+
+def _devices(radios: list[dict]) -> tuple[dict | None, dict | None]:
+    scan_name = SCAN_IFACE_ENV or "wlan0"
+    scan = next((r for r in radios if r["iface"] == scan_name and r["type"] == "managed"
+                 and r["frequencies"] and _unmanaged(scan_name)), None)
+    return scan, _monitor_device(radios)
+
+
+def _link_output(iface: str) -> str:
+    try:
+        return subprocess.run([IW_BIN, "dev", iface, "link"], capture_output=True, text=True,
+                              timeout=1, check=True).stdout.strip()
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return ""
+
+
+def _require_idle(iface: str):
+    if _link_output(iface) != "Not connected.":
+        raise ValueError("Passive survey requires a verified disconnected scan interface.")
+
+
+def _read_link(iface: str) -> dict | None:
+    # This only reads the local station. A strongest AP or an observed data
+    # frame is not evidence that this client associated to a particular BSSID.
+    text = _link_output(iface)
+    match = re.match(r"^Connected to ((?:[a-fA-F0-9]{2}:){5}[a-fA-F0-9]{2})(?:\s|$)", text)
+    if not match or not is_unicast_mac(bytes.fromhex(match[1].replace(":", ""))):
+        return None
+    link = {"bssid": match[1].lower()}
+    ssid = re.search(r"^\s*SSID:[ \t]*(.*)$", text, re.MULTILINE)
+    freq = re.search(r"^\s*freq:\s*(\d{4})(?:\.0+)?\s*$", text, re.MULTILINE)
+    level = re.search(r"^\s*signal:\s*(-?\d{1,3}(?:\.\d+)?)\s*(?:\[[^\n]*\]\s*)?dBm", text, re.MULTILINE)
+    if freq and level and -120 <= float(level[1]) <= 0:
+        band, channel = freq_to_channel(int(freq[1]))
+        if channel:
+            link.update(ssid=unescape_iw_ssid(ssid[1]) if ssid else "", freq_mhz=int(freq[1]),
+                        band=band, channel=channel, rssi_dbm=float(level[1]), qbss_stations=None,
+                        width_mhz=0, wifi_gen="Unknown", security="Unknown")
+    return link
+
+
+def _frequencies(radio: dict, band: str) -> list[int]:
+    return [f for f in radio["frequencies"] if band == "auto" or freq_to_channel(f)[0] == band + "GHz"]
 
 
 class MonitorEngine:
@@ -710,110 +787,123 @@ class MonitorEngine:
 
     def __init__(self):
         self.lock = threading.Lock()
-        self.running = True
+        self.running = False
         self.active = False
         self.interface: str | None = None
-        self.scan_iface: str = "wlan0"
+        self.radio_id: str | None = None
+        self.calibrations: dict[str, dict] = {}
+        self.band = "auto"
+        self.frequencies: list[int] = []
         self.channels: list[int] = []
         self.current_channel: int = 0
         self.error: str | None = None
         self.events: collections.deque = collections.deque()
         # Detailed per-client tracking over last 30s
         self.client_records: dict[str, dict] = {}
-        self._watch_thread = threading.Thread(target=self._watch_loop, daemon=True)
-        self._hop_thread = threading.Thread(target=self._hop_loop, daemon=True)
-        self._sniff_thread = threading.Thread(target=self._sniff_loop, daemon=True)
+        self.workers: list[threading.Thread] = []
+        self.stopped = threading.Event()
 
-    def start(self, scan_iface: str):
-        self.scan_iface = scan_iface
-        self._try_attach()
-        self._watch_thread.start()
-        self._hop_thread.start()
-        self._sniff_thread.start()
+    def start(self, radio: dict, band: str):
+        self.band = band
+        self._attach(radio)
+        self.running = True
+        self.stopped.clear()
+        for loop in (self._watch_loop, self._hop_loop, self._sniff_loop):
+            worker = threading.Thread(target=loop, daemon=True)
+            worker.start()
+            self.workers.append(worker)
 
-    def _try_attach(self) -> bool:
-        radios = inspect_wifi_radios()
-        cand = None
-        if MON_IFACE_ENV:
-            for r in radios:
-                if r["iface"] == MON_IFACE_ENV: cand = r; break
-        else:
-            for r in radios:
-                if r["monitor"] and r["iface"] != self.scan_iface:
-                    cand = r; break
-        if not cand:
+    def stop(self):
+        self.running = False
+        self.stopped.set()
+        for worker in self.workers:
+            worker.join()
+        self.workers.clear()
+        with self.lock:
             self.active = False
             self.interface = None
-            return False
-        iface = cand["iface"]
-        ch24 = [c for c in [1, 6, 11, 2, 3, 4, 5, 7, 8, 9, 10, 12, 13] if c in cand["channels"]]
-        ch5 = [c for c in cand["channels"] if c >= 36]
-        self.channels = ch24 + ch5 if (ch24 or ch5) else [1, 6, 11]
-        if self._setup_monitor_mode(iface):
-            self.interface = iface
-            self.active = True
-            print(f"[wifi-survey] Monitor Mode attached on {iface} (channels={len(self.channels)})", flush=True)
-            return True
-        return False
-
-    def _setup_monitor_mode(self, iface: str) -> bool:
-        try:
-            subprocess.run(["nmcli", "dev", "set", iface, "managed", "no"], capture_output=True, timeout=5)
-        except Exception:
-            pass
-        try:
-            subprocess.run(["ip", "link", "set", iface, "down"], check=True, capture_output=True, timeout=5)
-            subprocess.run([IW_BIN, "dev", iface, "set", "monitor", "none"], check=True, capture_output=True, timeout=5)
-            subprocess.run(["ip", "link", "set", iface, "up"], check=True, capture_output=True, timeout=5)
+            self.radio_id = None
+            self.frequencies = []
+            self.channels = []
+            self.current_channel = 0
             self.error = None
-            return True
-        except Exception as exc:
-            self.error = f"monitor setup failed: {exc}"
-            self.active = False
-            return False
+            self.events.clear()
+            self.client_records.clear()
+
+    def _attach(self, radio: dict):
+        iface = radio["iface"]
+        frequencies = _frequencies(radio, self.band)
+        if not frequencies:
+            raise ValueError("Monitor band unavailable.")
+        frequencies.sort(key=lambda f: f not in (2412, 2437, 2462))
+        try:
+            subprocess.run(["ip", "link", "set", iface, "up"], check=True, capture_output=True, timeout=1)
+            self._tune(iface, frequencies[0])
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise ValueError(f"Monitor setup failed: {exc}") from exc
+        self.frequencies = frequencies
+        self.channels = [freq_to_channel(f)[1] for f in frequencies]
+        self.interface = iface
+        self.radio_id = radio.get("radio_id")
+        self.error = None
+        self.active = True
+
+    def _tune(self, iface: str, freq: int):
+        # Channel numbers overlap across bands, particularly 2.4 and 6 GHz.
+        subprocess.run([IW_BIN, "dev", iface, "set", "freq", str(freq)],
+                       capture_output=True, check=True, timeout=1)
+        self.current_channel = freq_to_channel(freq)[1]
 
     def _watch_loop(self):
         """Auto-detect USB monitor adapter plug/unplug dynamically."""
-        while self.running:
-            if self.active and self.interface:
-                if not os.path.exists(f"/sys/class/net/{self.interface}"):
-                    print(f"[wifi-survey] Monitor adapter {self.interface} unplugged", flush=True)
-                    self.active = False
-                    self.interface = None
-                    with self.lock:
-                        self.events.clear()
-                        self.client_records.clear()
-            else:
-                self._try_attach()
-            time.sleep(4.0)
+        while not self.stopped.wait(4.0):
+            if self.active and self.interface and os.path.exists(f"/sys/class/net/{self.interface}"):
+                continue
+            self.active = False
+            self.interface = None
+            self.current_channel = 0
+            self.error = "Monitor adapter unplugged."
+            with self.lock:
+                self.radio_id = None
+                self.events.clear()
+                self.client_records.clear()
+            radio = _monitor_device(inspect_wifi_radios())
+            if self.running and radio:
+                try:
+                    self._attach(radio)
+                except ValueError as exc:
+                    self.error = str(exc)
 
     def _hop_loop(self):
         idx = 0
         while self.running:
-            if not (self.active and self.interface and self.channels):
-                time.sleep(1.0)
+            iface = self.interface
+            freqs = self.frequencies
+            if not (self.active and iface and len(freqs) > 1):
+                self.stopped.wait(0.5)
                 continue
-            ch = self.channels[idx % len(self.channels)]
-            idx += 1
-            try:
-                r = subprocess.run([IW_BIN, "dev", self.interface, "set", "channel", str(ch)], capture_output=True, timeout=3)
-                if r.returncode == 0:
-                    self.current_channel = ch
-            except Exception:
-                pass
-            time.sleep(0.28 if ch in (1, 6, 11) else 0.14)
+            freq = freqs[idx % len(freqs)]
+            if self.stopped.wait(0.28 if freq in (2412, 2437, 2462) else 0.14):
+                return
+            if self.active and self.interface == iface and self.frequencies is freqs:
+                idx += 1
+                try:
+                    self._tune(iface, freqs[idx % len(freqs)])
+                    self.error = None
+                except (OSError, subprocess.SubprocessError) as exc:
+                    self.error = f"Monitor tuning failed: {exc}"
 
     def _sniff_loop(self):
         while self.running:
             if not (self.active and self.interface):
-                time.sleep(1.0)
+                self.stopped.wait(0.5)
                 continue
             iface = self.interface
             sock = None
             try:
                 sock = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(0x0003))
                 sock.bind((iface, 0))
-                sock.settimeout(1.0)
+                sock.settimeout(0.15)
                 while self.running and self.active and self.interface == iface:
                     try:
                         raw = sock.recv(4096)
@@ -824,7 +914,11 @@ class MonitorEngine:
                     if not parsed:
                         continue
                     now = time.monotonic()
-                    ch = freq_to_channel(parsed["freq_mhz"])[1] if parsed["freq_mhz"] else self.current_channel
+                    band, ch = freq_to_channel(parsed["freq_mhz"])
+                    if not parsed["freq_mhz"]:
+                        ch = self.current_channel
+                    elif self.band != "auto" and band != self.band + "GHz":
+                        continue
                     client = parsed["client"]
                     bssid = parsed["bssid"]
                     is_probe = parsed["is_probe_req"]
@@ -869,7 +963,7 @@ class MonitorEngine:
                 if not os.path.exists(f"/sys/class/net/{iface}"):
                     self.active = False
                     self.interface = None
-                time.sleep(1.5)
+                self.stopped.wait(1.5)
             finally:
                 if sock:
                     try: sock.close()
@@ -894,6 +988,8 @@ class MonitorEngine:
         with self.lock:
             evs = list(self.events)
             c_list_raw = [dict(v) for v in self.client_records.values()]
+            radio_id = self.radio_id
+            profile = self.calibrations.get(radio_id)
 
         bssid_to_ssid = bssid_to_ssid or {}
         total = len(evs)
@@ -957,6 +1053,8 @@ class MonitorEngine:
                 "retry_pct": round(cr["retries"] * 100.0 / f, 1) if f else 0.0,
                 "age_sec": round(max(0.0, now - cr["last_mono"]), 1),
             }
+            if profile:
+                calibration.apply(item, radio_id, profile)
             clients_out.append(item)
             if ap_b:
                 clients_by_bssid[ap_b].append(item)
@@ -977,7 +1075,6 @@ class MonitorEngine:
         for bssid, bs in per_bssid.items():
             f = bs["frames"]
             noise_avg = round(bs["noise_sum"] / bs["noise_cnt"], 1) if bs["noise_cnt"] else None
-            snr = round(bs["rssi_max"] - noise_avg, 1) if (bs["rssi_max"] is not None and noise_avg is not None) else None
             bssid_out[bssid] = {
                 "mon_frames": f,
                 "mon_retry_pct": round(bs["retries"] * 100.0 / f, 1) if f else 0.0,
@@ -985,13 +1082,18 @@ class MonitorEngine:
                 "mon_client_list": clients_by_bssid.get(bssid, [])[:20],
                 "mon_rssi_dbm": bs["rssi_max"],
                 "mon_noise_dbm": noise_avg,
-                "mon_snr_db": snr,
             }
+            row = bssid_out[bssid]
+            calibration.apply(row, radio_id, profile, "mon_")
+            level = row["mon_rssi_dbm"]
+            row["mon_snr_db"] = round(level - noise_avg, 1) if level is not None and noise_avg is not None else None
 
         summary = {
             "active": self.active,
             "interface": self.interface,
             "mode": "monitor" if self.active else "unplugged",
+            "radio_id": radio_id,
+            "calibration": profile,
             "window_sec": self.WINDOW_SEC,
             "client_window_sec": self.CLIENT_WINDOW_SEC,
             "current_channel": self.current_channel,
@@ -1015,10 +1117,20 @@ class ScannerEngine:
         self.monitor = monitor
         self.lock = threading.Lock()
         self.cond = threading.Condition(self.lock)
-        self.running = True
+        self.running = False
+        self.stopped = threading.Event()
         self.scan_id = 0
-        self.radios = inspect_wifi_radios()
-        self.interface = self._pick_scan_interface()
+        self.mode = "full"
+        self.band = "auto"
+        self.interface = SCAN_IFACE_ENV or "wlan0"
+        self.client_interface = ""
+        self.link_interface: str | None = None
+        self.radio_id: str | None = None
+        self.test_running = False
+        self._thread: threading.Thread | None = None
+        self._scan_process: subprocess.Popen | None = None
+        self._scan_frequencies: set[int] = set()
+        self._scan_args: list[str] = []
         self.regdomain = self._get_regdomain()
         self.last_error: str | None = None
         self.last_scan: dict = {
@@ -1027,16 +1139,64 @@ class ScannerEngine:
             "ap_count": 0, "qbss_total_clients": 0,
             "band_counts": {"2.4GHz": 0, "5GHz": 0, "6GHz": 0},
             "channel_counts": {}, "strongest_rssi": None, "monitor": {}, "aps": [],
+            "associated_bssid": None,
         }
-        self._thread = threading.Thread(target=self._loop, daemon=True)
+        self._empty_scan = self.last_scan
+        self._field_epoch: float | None = None
+        self._scan_at = 0.0
+        self.interval = SCAN_INTERVAL_SEC
+        self.history = collections.deque(maxlen=180)
 
-    def _pick_scan_interface(self) -> str:
-        if SCAN_IFACE_ENV:
-            return SCAN_IFACE_ENV
-        if not self.radios:
-            return "wlan0"
-        best = max(self.radios, key=lambda r: (len(r["bands"]), "6GHz" in r["bands"], "5GHz" in r["bands"], r["iface"]))
-        return best["iface"]
+    def now(self) -> float:
+        # A field reference must survive NTP steps without applying an offset twice.
+        epoch = self._field_epoch
+        return time.time() if epoch is None else epoch + time.monotonic()
+
+    def sync_clock(self, unix: float):
+        self._field_epoch = unix - time.monotonic() if abs(unix - time.time()) > 2 else None
+
+    def _snapshot(self):
+        result = dict(self.last_scan)
+        result["age_ms"] = round((time.monotonic() - self._scan_at) * 1000) if result["scan_id"] else None
+        return result
+
+    @property
+    def field_clock(self) -> bool:
+        return self._field_epoch is not None
+
+    @property
+    def scan_active(self) -> bool:
+        if self.mode == "monitor":
+            return self.running and self.link_interface is not None
+        return self.running and not (self.mode == "passive" and self.last_error)
+
+    @staticmethod
+    def _options(scan: dict | None, monitor: dict | None) -> dict[str, list[str]]:
+        def bands(radio):
+            if not radio:
+                return []
+            enabled = {freq_to_channel(f)[0] for f in radio["frequencies"]}
+            return ["auto"] + [b for b in ("2.4", "5", "6") if b + "GHz" in enabled]
+
+        scan_bands, monitor_bands = bands(scan), bands(monitor)
+        return {
+            "full": [b for b in scan_bands if b in monitor_bands],
+            "scan": scan_bands,
+            "passive": scan_bands,
+            "monitor": monitor_bands,
+        }
+
+    def options(self) -> dict[str, list[str]]:
+        return self._options(*_devices(inspect_wifi_radios()))
+
+    def configure(self, mode: str, band: str):
+        if self.running:
+            raise ValueError("Stop collection before changing mode or band.")
+        if mode == "passive" and self.test_running:
+            raise ValueError("Wait for the active test to finish.")
+        if band not in self.options().get(mode, ()):
+            raise ValueError("Mode or band unavailable on the current radios.")
+        self.mode, self.band = mode, band
 
     def _get_regdomain(self) -> str:
         try:
@@ -1047,42 +1207,149 @@ class ScannerEngine:
             return "UNKNOWN"
 
     def _ensure_up(self, iface: str):
-        try: subprocess.run(["ip", "link", "set", iface, "up"], capture_output=True, timeout=4)
-        except Exception: pass
+        if not _unmanaged(iface):
+            raise ValueError(f"{iface} is not available for scanning. Check NetworkManager.")
+        try:
+            subprocess.run(["ip", "link", "set", iface, "up"], check=True, capture_output=True, timeout=1)
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise ValueError(f"Cannot bring up {iface}.") from exc
+
+    def _client(self, radios: list[dict], scan: dict | None) -> dict | None:
+        # Only the already joined onboard station or the administrator's
+        # selected client may supply association. Never query a sibling VIF
+        # of a collecting radio, even if it reports type managed.
+        protected = {r["phy"] for r in radios if r["type"] == "monitor"}
+        if self.mode != "monitor":
+            protected.add(scan["phy"])
+        candidates = ("wlan0", self.client_interface) if self.mode == "monitor" else (self.client_interface, "wlan0")
+        for name in dict.fromkeys(candidates):
+            candidate = next((r for r in radios if r["iface"] == name and r["type"] == "managed"
+                              and r["phy"] not in protected), None)
+            if candidate and _read_link(name):
+                return candidate
+        return None
 
     def start(self):
-        try: subprocess.run([IW_BIN, "reg", "set", "TH"], capture_output=True, timeout=4)
-        except Exception: pass
+        if self.running:
+            return
+        if self.mode == "passive" and self.test_running:
+            raise ValueError("Wait for the active test to finish.")
+        radios = inspect_wifi_radios()
+        scan, monitor = _devices(radios)
+        if self.band not in self._options(scan, monitor).get(self.mode, ()):
+            raise ValueError("Mode or band unavailable on the current radios.")
         self.regdomain = self._get_regdomain()
-        self.radios = inspect_wifi_radios()
-        self.interface = self._pick_scan_interface()
-        self._ensure_up(self.interface)
-        self.monitor.start(self.interface)
-        self._thread.start()
+        client = self._client(radios, scan)
+        if self.mode != "monitor":
+            self._ensure_up(scan["iface"])
+            self.interface = scan["iface"]
+            self.radio_id = scan.get("radio_id")
+            frequencies = _frequencies(scan, self.band)
+            self._scan_frequencies = set(frequencies)
+            self._scan_args = [IW_BIN, "dev", self.interface, "scan", "-u", "freq", *map(str, frequencies)]
+            if self.mode == "passive":
+                _require_idle(self.interface)
+                # iw requires passive last. Flush the kernel BSS cache so an
+                # earlier active probe response cannot become a passive sample.
+                self._scan_args.extend(("flush", "passive"))
+        else:
+            self.interface = (client or monitor)["iface"]
+            self.radio_id = client.get("radio_id") if client else None
+        if self.mode in ("full", "monitor"):
+            self.monitor.start(monitor, self.band)
+        self.link_interface = client["iface"] if client else None
+        self.stopped.clear()
+        self.running = True
+        if self.scan_active:
+            self._thread = threading.Thread(target=self._loop, daemon=True)
+            self._thread.start()
+
+    def stop(self):
+        if not self.running:
+            return
+        with self.cond:
+            self.running = False
+            self.stopped.set()
+            self.cond.notify_all()
+            proc = self._scan_process
+            abort = proc is not None and proc.poll() is None
+            if abort:
+                proc.kill()
+        if abort and _unmanaged(self.interface):
+            # Killing iw releases our waiter, but the driver may still be scanning.
+            try:
+                subprocess.run([IW_BIN, "dev", self.interface, "scan", "abort"],
+                               capture_output=True, timeout=0.5)
+            except (OSError, subprocess.SubprocessError):
+                pass
+        if self.monitor.running:
+            self.monitor.stop()
+        if self._thread:
+            self._thread.join()
+            self._thread = None
+        with self.cond:
+            self.last_scan = self._empty_scan
+            self.link_interface = None
+            self.radio_id = None
+            self.last_error = None
+            self.history.clear()
+
+    def _run_scan(self) -> subprocess.CompletedProcess:
+        if not _unmanaged(self.interface):
+            raise ValueError(f"{self.interface} is not available for scanning. Check NetworkManager.")
+        args = self._scan_args
+        if self.mode == "passive":
+            _require_idle(self.interface)
+            if not args or args[-1] != "passive":
+                raise ValueError("Passive scan flag missing.")
+        with self.lock:
+            if not self.running:
+                raise InterruptedError
+            proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            self._scan_process = proc
+        try:
+            try:
+                out, err = proc.communicate(timeout=12)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.communicate()
+                raise
+            return subprocess.CompletedProcess(args, proc.returncode, out, err)
+        finally:
+            with self.lock:
+                self._scan_process = None
 
     def _loop(self):
         while self.running:
             iface = self.interface
             t0 = time.monotonic()
             try:
-                r = subprocess.run([IW_BIN, "dev", iface, "scan", "-u"], capture_output=True, text=True, timeout=12)
-                out = r.stdout
-                if r.returncode != 0:
-                    err = (r.stderr or "").strip()
-                    if "Network is down" in err:
-                        self._ensure_up(iface); time.sleep(0.5); continue
-                    if "Device or resource busy" in err:
-                        r2 = subprocess.run([IW_BIN, "dev", iface, "scan", "dump", "-u"], capture_output=True, text=True, timeout=6)
-                        out = r2.stdout
-                    else:
-                        with self.lock: self.last_error = err or f"iw scan rc={r.returncode}"
-                        time.sleep(1.5); continue
+                if self.mode == "monitor":
+                    link = _read_link(iface)
+                    if not link or "rssi_dbm" not in link:
+                        raise ValueError("Connected Wi-Fi signal unavailable.")
+                    if self.band != "auto" and link["band"] != self.band + "GHz":
+                        raise ValueError("Connected Wi-Fi is outside the selected band.")
+                    aps = [link]
+                    duration_ms = int((time.monotonic() - t0) * 1000)
+                else:
+                    r = self._run_scan()
+                    if not self.running:
+                        return
+                    if r.returncode or r.stdout.startswith("scan aborted!"):
+                        err = (r.stderr or "").strip()
+                        if self.mode != "passive" and "Network is down" in err:
+                            self._ensure_up(iface)
+                            self.stopped.wait(0.5)
+                            continue
+                        raise ValueError(err or f"iw scan aborted or failed (exit {r.returncode})")
+                    duration_ms = int((time.monotonic() - t0) * 1000)
+                    aps = parse_iw_scan(r.stdout, self._scan_frequencies)
+                    aps = [ap for ap in aps if ap["last_seen_ms"] is None or ap["last_seen_ms"] <= duration_ms + 1000]
+                    link = _read_link(self.link_interface) if self.link_interface else None
 
-                duration_ms = int((time.monotonic() - t0) * 1000)
-                aps = parse_iw_scan(out)
-                fresh_aps = [ap for ap in aps if ap["last_seen_ms"] is None or ap["last_seen_ms"] <= 15000]
-                if fresh_aps:
-                    aps = fresh_aps
+                profile = self.monitor.calibrations.get(self.radio_id)
+                source = "link" if self.mode == "monitor" else "passive" if self.mode == "passive" else "scan"
 
                 bssid_to_ssid = {ap["bssid"]: (ap["ssid"] or "<hidden>") for ap in aps}
                 mon_summary, mon_by_bssid = self.monitor.snapshot(bssid_to_ssid)
@@ -1091,6 +1358,8 @@ class ScannerEngine:
                 band_counts = {"2.4GHz": 0, "5GHz": 0, "6GHz": 0}
                 ch_counts: dict[str, int] = {}
                 for ap in aps:
+                    ap["source"] = source
+                    calibration.apply(ap, self.radio_id, profile)
                     ms = mon_by_bssid.get(ap["bssid"])
                     if ms:
                         ap.update(ms)
@@ -1109,14 +1378,19 @@ class ScannerEngine:
                     ch_key = str(ap["channel"])
                     ch_counts[ch_key] = ch_counts.get(ch_key, 0) + 1
 
-                now = time.time()
+                now = self.now()
                 with self.cond:
+                    if not self.running:
+                        return
                     self.scan_id += 1
+                    self._scan_at = time.monotonic()
                     self.last_error = None
                     self.last_scan = {
                         "scan_id": self.scan_id,
                         "hostname": socket.gethostname(),
                         "interface": iface,
+                        "associated_bssid": link["bssid"] if link else None,
+                        "link_interface": self.link_interface,
                         "timestamp_unix": round(now, 3),
                         "timestamp_iso": datetime.fromtimestamp(now, tz=timezone.utc).isoformat(),
                         "scan_duration_ms": duration_ms,
@@ -1128,204 +1402,68 @@ class ScannerEngine:
                         "monitor": mon_summary,
                         "aps": aps,
                     }
+                    self.history.append({
+                        "timestamp": now,
+                        "aps": [{key: ap[key] for key in ("ssid", "bssid", "channel", "band", "rssi_dbm")}
+                                for ap in aps[:256]],
+                    })
                     self.cond.notify_all()
             except Exception as exc:
-                with self.lock: self.last_error = str(exc)
-                time.sleep(1.5)
-            time.sleep(SCAN_INTERVAL_SEC)
+                with self.cond:
+                    self.last_scan = self._empty_scan
+                    if self.mode == "passive":
+                        self.last_error = f"Passive survey halted: {exc}. Stop and check radio support."
+                        self.cond.notify_all()
+                        return
+                    self.last_error = str(exc)
+                    self.cond.notify_all()
+                if self.mode != "monitor":
+                    self.stopped.wait(1.5)
+            self.stopped.wait(self.interval)
 
     def get_latest(self, wait_fresh: bool = False, timeout: float = 5.0) -> dict:
         with self.cond:
-            if wait_fresh:
+            if wait_fresh and self.scan_active:
                 cur_id = self.scan_id
-                self.cond.wait_for(lambda: self.scan_id > cur_id, timeout=timeout)
-            return dict(self.last_scan)
+                self.cond.wait_for(lambda: not self.scan_active or self.scan_id > cur_id, timeout=timeout)
+            return self._snapshot()
 
     def wait_next(self, after_id: int, timeout: float = 15.0) -> dict | None:
         with self.cond:
-            ok = self.cond.wait_for(lambda: self.scan_id > after_id, timeout=timeout)
-            return dict(self.last_scan) if ok else None
+            ok = self.cond.wait_for(lambda: not self.scan_active or self.last_scan["scan_id"] > after_id, timeout=timeout)
+            return self._snapshot() if ok and self.scan_active else None
 
     def health(self) -> dict:
         mon_summary, _ = self.monitor.snapshot()
+        interfaces = [r["iface"] for r in inspect_wifi_radios()]
         with self.lock:
-            ts = self.last_scan["timestamp_unix"]
-            age_ms = int((time.time() - ts) * 1000) if ts > 0 else None
+            age_ms = round((time.monotonic() - self._scan_at) * 1000) if self.last_scan["scan_id"] else None
             return {
-                "status": "ok" if not self.last_error else "degraded",
+                "server_time": self.now(),
+                "field_clock": self.field_clock,
+                "status": "degraded" if self.last_error or self.monitor.error else "ok",
+                "scanning": self.running,
+                "mode": self.mode,
+                "band": self.band,
+                "scan_active": self.scan_active,
                 "hostname": socket.gethostname(),
                 "interface": self.interface,
                 "monitor_interface": self.monitor.interface,
+                "link_interface": self.link_interface,
                 "monitor_active": self.monitor.active,
                 "monitor_frames_10s": mon_summary["total_frames_10s"],
                 "monitor_retry_pct": mon_summary["retry_pct_10s"],
                 "monitor_clients_10s": mon_summary["unique_clients_10s"],
                 "qbss_total_clients": self.last_scan.get("qbss_total_clients", 0),
                 "oui_entries": len(OUI_DB),
-                "interfaces": [r["iface"] for r in inspect_wifi_radios()],
+                "interfaces": interfaces,
                 "regdomain": self.regdomain,
                 "scan_id": self.scan_id,
                 "ap_count": self.last_scan["ap_count"],
                 "band_counts": self.last_scan["band_counts"],
                 "last_scan_age_ms": age_ms,
                 "scan_duration_ms": self.last_scan["scan_duration_ms"],
-                "error": self.last_error,
+                "error": self.last_error or self.monitor.error,
             }
 
 
-MONITOR = MonitorEngine()
-ENGINE = ScannerEngine(MONITOR)
-
-
-def safe_survey_id(raw: str) -> str:
-    cleaned = re.sub(r"[^a-zA-Z0-9_-]", "", raw or "")
-    return cleaned[:64] or f"survey_{int(time.time())}"
-
-
-class SurveyHandler(BaseHTTPRequestHandler):
-    protocol_version = "HTTP/1.1"
-    def log_message(self, fmt, *args): pass
-
-    def _send_cors(self):
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
-
-    def _send_json(self, data, status: int = 200):
-        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
-        self.send_response(status)
-        self._send_cors()
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
-
-    def do_OPTIONS(self):
-        self.send_response(204); self._send_cors(); self.send_header("Content-Length", "0"); self.end_headers()
-
-    def do_GET(self):
-        parsed = urlparse(self.path)
-        path = parsed.path
-        qs = parse_qs(parsed.query)
-
-        if path == "/" or path == "/index.html":
-            dash = STATIC_DIR / "frontend" / "dashboard.html"
-            if dash.exists():
-                body = dash.read_bytes()
-                self.send_response(200); self._send_cors()
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers(); self.wfile.write(body)
-            else:
-                self._send_json({"service": "WiPi Survey"})
-            return
-
-        if path == "/LidarTest-survey.ipa":
-            ipa = STATIC_DIR / "LidarTest-survey.ipa"
-            if ipa.exists():
-                body = ipa.read_bytes()
-                self.send_response(200); self._send_cors()
-                self.send_header("Content-Type", "application/octet-stream")
-                self.send_header("Content-Disposition", 'attachment; filename="LidarTest-survey.ipa"')
-                self.send_header("Content-Length", str(len(body)))
-                self.end_headers(); self.wfile.write(body)
-                return
-
-        if path == "/api/health": self._send_json(ENGINE.health()); return
-        if path == "/api/monitor":
-            cur = ENGINE.get_latest()
-            bssid_map = {a["bssid"]: (a["ssid"] or "<hidden>") for a in cur.get("aps", [])}
-            summary, by_bssid = MONITOR.snapshot(bssid_map)
-            self._send_json({"monitor": summary, "bssids": by_bssid}); return
-        if path == "/api/scan":
-            fresh = qs.get("fresh", ["0"])[0] in ("1", "true", "yes")
-            self._send_json(ENGINE.get_latest(wait_fresh=fresh)); return
-
-        if path == "/api/stream":
-            self.send_response(200); self._send_cors()
-            self.send_header("Content-Type", "text/event-stream")
-            self.send_header("Cache-Control", "no-cache")
-            self.send_header("Connection", "keep-alive")
-            self.end_headers()
-            try:
-                cur = ENGINE.get_latest()
-                last_id = cur["scan_id"]
-                if last_id > 0:
-                    self.wfile.write(f"event: scan\ndata: {json.dumps(cur, ensure_ascii=False)}\n\n".encode("utf-8"))
-                    self.wfile.flush()
-                while True:
-                    nxt = ENGINE.wait_next(last_id, timeout=15.0)
-                    if nxt:
-                        last_id = nxt["scan_id"]
-                        self.wfile.write(f"event: scan\ndata: {json.dumps(nxt, ensure_ascii=False)}\n\n".encode("utf-8"))
-                        self.wfile.flush()
-                    else:
-                        self.wfile.write(b": keepalive\n\n"); self.wfile.flush()
-            except (BrokenPipeError, ConnectionResetError, OSError):
-                return
-
-        if path == "/api/surveys":
-            DATA_DIR.mkdir(parents=True, exist_ok=True)
-            items = []
-            for p in sorted(DATA_DIR.glob("*.json"), key=lambda f: f.stat().st_mtime, reverse=True):
-                try:
-                    d = json.loads(p.read_text(encoding="utf-8"))
-                    items.append({
-                        "id": d.get("id", p.stem), "name": d.get("name", p.stem),
-                        "created_at": d.get("created_at", ""),
-                        "point_count": len(d.get("points", [])),
-                        "wall_count": len(d.get("walls", [])),
-                    })
-                except Exception: continue
-            self._send_json({"surveys": items}); return
-
-        if path.startswith("/api/surveys/"):
-            sid = safe_survey_id(path.split("/api/surveys/", 1)[1])
-            fp = DATA_DIR / f"{sid}.json"
-            if not fp.exists(): self._send_json({"error": "Not found"}, status=404); return
-            self._send_json(json.loads(fp.read_text(encoding="utf-8"))); return
-
-        self._send_json({"error": "Not found"}, status=404)
-
-    def do_POST(self):
-        if urlparse(self.path).path != "/api/surveys":
-            self._send_json({"error": "Not found"}, status=404); return
-        try:
-            length = int(self.headers.get("Content-Length", "0"))
-            payload = json.loads(self.rfile.read(min(length, 50 * 1024 * 1024)).decode("utf-8"))
-        except Exception as exc:
-            self._send_json({"error": f"Invalid JSON: {exc}"}, status=400); return
-        sid = safe_survey_id(payload.get("id") or f"survey_{int(time.time())}")
-        payload["id"] = sid
-        payload.setdefault("name", sid)
-        payload.setdefault("created_at", datetime.now(tz=timezone.utc).isoformat())
-        DATA_DIR.mkdir(parents=True, exist_ok=True)
-        (DATA_DIR / f"{sid}.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-        self._send_json({"status": "saved", "id": sid, "point_count": len(payload.get("points", []))}, status=201)
-
-    def do_DELETE(self):
-        parsed = urlparse(self.path)
-        if parsed.path.startswith("/api/surveys/"):
-            sid = safe_survey_id(parsed.path.split("/api/surveys/", 1)[1])
-            fp = DATA_DIR / f"{sid}.json"
-            if fp.exists(): fp.unlink(); self._send_json({"status": "deleted", "id": sid})
-            else: self._send_json({"error": "Not found"}, status=404)
-            return
-        self._send_json({"error": "Not found"}, status=404)
-
-
-def main():
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    ENGINE.start()
-    httpd = ThreadingHTTPServer(("0.0.0.0", PORT), SurveyHandler)
-    httpd.daemon_threads = True
-    print(f"[wifi-survey] Listening on 0.0.0.0:{PORT} (scan={ENGINE.interface}, mon={MONITOR.interface}:{MONITOR.active}, oui={len(OUI_DB)})", flush=True)
-    try: httpd.serve_forever()
-    except KeyboardInterrupt: pass
-    finally:
-        ENGINE.running = False; MONITOR.running = False; httpd.server_close()
-
-
-if __name__ == "__main__":
-    main()

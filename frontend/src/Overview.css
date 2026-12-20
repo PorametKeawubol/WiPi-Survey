@@ -1,0 +1,75 @@
+.overview { --signal: #008877; }
+.snapshot { min-height: var(--control); }
+.snapshot .row { font-size: .92rem; color: var(--muted); gap: 10px; }
+.snapshot b { color: var(--ink); }
+.snapshot time, .snapshot code { padding-left: 10px; border-left: 1px solid #becbd5; }
+.inventory { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 3px; }
+.inventory button { display: grid; border: none; border-radius: 0; justify-content: start; text-align: left; padding: 13px 17px; gap: 2px; }
+.inventory button:hover:not(:disabled) { background: #f6faff; box-shadow: inset 0 -2px var(--accent); }
+.inventory span { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.inventory svg { color: var(--accent); }
+.inventory strong { line-height: 1.25; font-size: 2rem; font-weight: 500; }
+.inventory small { font-size: .86rem; font-weight: 400; }
+.dashGrid { display: grid; grid-template-columns: minmax(0,1.65fr) minmax(305px,1fr); gap: var(--space); }
+.overview .dashWidget { display: flex; flex-direction: column; padding: 0; min-width: 0; }
+.dashWidget header { border-bottom: 1px solid var(--line); padding: 5px 11px 5px 16px; display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 45px; }
+.dashWidget h2 { font-size: 1.03rem; }
+.overview .dashWidget button { color: var(--accent); border: none; padding-inline: 6px; gap: 4px; }
+.dashWidget button svg { width: 14px; }
+.dashWidget select { font-size: .88rem; min-height: 30px; padding: 4px 6px; }
+.dashEmpty { flex: 1; text-align: center; color: var(--muted); padding: 30px 12px; display: grid; place-items: center; }
+.dashNote { margin-top: auto; padding: 9px 16px; border-top: 1px solid #e7edf2; font-size: .85rem; color: var(--muted); }
+.trendBody { padding: 12px 18px 34px; }
+.trendLegend { font-size: .87rem; color: var(--muted); gap: 6px 16px; }
+.trendLegend span { display: flex; gap: 5px; align-items: center; }
+.trendLegend b { color: var(--ink); }
+.trendLegend i { width: 10px; height: 3px; }
+.trendLegend time { margin-left: auto; }
+.trendChart { position: relative; height: clamp(125px,15vh,190px); margin: 20px 9px 0 26px; font-size: .82rem; color: var(--muted); }
+.trendChart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.trendTick { position: absolute; width: 100%; border-top: 1px dashed #d7e0e8; }
+.trendTick:first-child { border-top-style: solid; }
+.trendTick span { position: absolute; right: calc(100% + 10px); transform: translateY(-50%); }
+.trendTime { display: flex; position: absolute; width: 100%; justify-content: space-between; top: calc(100% + 7px); }
+.trendTime span:only-child { margin: auto; }
+.trendCursor { position: absolute; height: 100%; border-right: 1px solid #8399a9; }
+.trendChart i { position: absolute; height: 8px; width: 8px; border: 1px solid white; border-radius: 50%; transform: translate(-50%,50%); }
+.signalSummary { display: flex; flex: 1; padding: 18px; align-items: center; gap: 22px; }
+.signalDial { width: min(34%,118px); aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%; }
+.signalDial strong { display: grid; place-items: center; width: 84%; height: 84%; border-radius: 50%; background: #fff; font-size: 1.52rem; }
+.statRows { display: grid; grid-template-columns: 1fr auto; flex: 1; font-size: .94rem; }
+.statRows dt { color: var(--muted); }
+.statRows dd { text-align: right; font-weight: 600; }
+.statRows :is(dt,dd) { padding: 7px 0; border-bottom: 1px solid #e7edf2; }
+.statRows :nth-last-child(-n+2) { border: none; }
+.monitorStats { padding: 3px 16px; }
+.channelList { padding: 6px 16px; overflow-y: auto; max-height: 180px; }
+.channelBar { display: grid; gap: 8px; grid-template-columns: 70px 55px 1fr 30px; align-items: center; min-height: 28px; font-size: .9rem; }
+.channelBar span { color: var(--muted); }
+.channelBar b:last-child { text-align: right; }
+.channelBar div { background: #eff3f6; height: 9px; }
+.channelBar i { height: 100%; display: block; }
+.recent td { white-space: nowrap; }
+.overview .recent td button { text-align: left; padding: 0; font-weight: 600; }
+.recent td button:hover:not(:disabled) { background: none; text-decoration: underline; }
+@media (max-width: 1100px) {
+  .inventory button { padding: 12px; }
+  .signalSummary { gap: 14px; padding: 12px; }
+}
+@media (max-width: 760px) {
+  .dashGrid { grid-template-columns: minmax(0,1fr); }
+  .inventory { grid-template-columns: repeat(6,minmax(0,1fr)); }
+  .inventory button { grid-column: span 2; }
+  .inventory button:nth-last-child(-n+2) { grid-column: span 3; }
+  .inventory strong { font-size: 1.62rem; }
+  .inventory span { gap: 5px; }
+  .inventory svg { display: none; }
+  .signalSummary { justify-content: center; gap: 22px; padding: 16px; }
+  .trendTime span:nth-child(even) { display: none; }
+  .channelBar { grid-template-columns: 58px 48px 1fr 23px; }
+}
+@media (pointer: coarse), (max-width: 660px) {
+  .dashWidget select { min-height: var(--control); }
+  .snapshot .row { flex-wrap: wrap; gap: 7px; }
+  .inventory button { padding: 10px 8px; }
+}

@@ -3,3 +3,12 @@
 !.env.example
 *.pcap
 *.pcapng
+.venv/
+__pycache__/
+*.pyc
+*.sqlite*
+node_modules/
+dist/
+*.pem
+*.key
+*.tar.gz

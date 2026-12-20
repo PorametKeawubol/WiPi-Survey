@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+scan= monitor=
+for dev in /sys/class/net/wlan*; do
+    [ -e "$dev/phy80211/device/driver" ] || continue
+    case "$(basename "$(readlink -f "$dev/phy80211/device/driver")"):$(cat "$dev/type")" in
+        brcmfmac:1) scan=${dev##*/} ;;
+        ath9k_htc:803) monitor=${dev##*/} ;;
+    esac
+done
+# Only release idle Wi-Fi to the survey. Preserve active and activating links
+# (including boot-time autoconnect), saved profiles and unknown NM states.
+if [ -n "$scan" ]; then
+    state=$(nmcli -g GENERAL.STATE device show "$scan" 2>/dev/null) || state=
+    case "${state%% *}" in
+        20|30) nmcli --wait 2 device set "$scan" managed no || : ;;
+    esac
+fi
+printf 'SURVEY_SCAN_IFACE=%s\nSURVEY_MON_IFACE=%s\n' "$scan" "$monitor" >/run/wipi-radios.env
